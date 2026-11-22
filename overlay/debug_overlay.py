@@ -230,6 +230,8 @@ _T_HERO_M = (190, 255, 205)
 _C_HERO_E = (255, 80, 80)     # 小小英雄(敌方): 亮红框 (红=敌方)
 _T_HERO_E = (255, 195, 195)
 _C_HEAD = (235, 235, 235)     # 顶部状态行 (白字黑描边, 压在实机画面上也能读)
+_C_MISSED = (255, 60, 60)     # 血条定位遗漏项 (血条有、YOLO 没框到的格): 亮红框
+_T_MISSED = (255, 150, 150)   # 遗漏项文字: 浅红 (冒号后可能是回溯法猜的名字)
 
 _FONT_CACHE: dict = {}
 
@@ -246,7 +248,7 @@ def _font(size: int = 14):
 def draw_frame(size, *, units=None, bars=None, balls=None, legends=None,
                shop=None, equip_bar=None, board_equips=None,
                balls_yolo=None, balls_color=None, heroes=None, show=None,
-               header: str | None = None) -> Image.Image:
+               header: str | None = None, missed=None) -> Image.Image:
     """把各识别结果画到一张**全透明**的 size 画布上, 返回 PIL RGBA 图.
 
     纯图色方案: 入参全是"识别结果", 不读游戏进程内存, 本函数也不碰窗口 (可离线单测)。
@@ -264,6 +266,10 @@ def draw_frame(size, *, units=None, bars=None, balls=None, legends=None,
         board_equips: `recognize.equipment.extract_board_equips` 返回的 list
         show: 覆盖绘制开关的 dict (键名同 config.OVERLAY_SHOW_*, 供单测/临时覆盖); None 读 config.
         header: 顶部状态行文字; None 时自动按画了几个类生成。
+        missed: **血条定位遗漏项**: 血条判读到这一格有单位、但 YOLO 没框到的格子。
+                每项 ``{"bar": [x1,y1,x2,y2], "name": str|None, "stars": int|None}``;
+                画**亮红框**, 文字 ``漏检`` 或 ``漏检 疑似: <名字>`` (名字由回溯法给)。
+                开关 ``OVERLAY_SHOW_MISSED`` (客户端私有, 缺省关)。
     """
     w, h = int(size[0]), int(size[1])
     canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -334,6 +340,7 @@ def draw_frame(size, *, units=None, bars=None, balls=None, legends=None,
         return 1
 
     n_units = n_shop = n_equip = n_beq = n_bar = n_byolo = n_bcolor = n_badge = 0
+    n_missed = 0
     n_hero = 0
     # 英雄框位置先算出来: 后面的 YOLO legend 紫框与英雄框重叠时不再重复画
     # (两条路指同一只英雄, 画两遍只会糊住判据)。
@@ -384,6 +391,19 @@ def draw_frame(size, *, units=None, bars=None, balls=None, legends=None,
             for u in (bars or {}).get(area) or []:
                 # 血条只画框不写字: 星级由左侧徽记的 ★ 牌说明, "血条"三个字会压住那枚牌
                 n_bar += _stroke(u.get("bar"), _C_BAR, "", width=2)
+
+    # ---- 血条定位遗漏项 (用户 m05525): 血条判读到有单位、YOLO 却没框到 ----
+    # 这类格子是最危险的一类错误: 画面里明明有棋子, 结构化文本里却整格消失,
+    # 下游 Agent 会当成"这格空的"去做买卖/上阵决策。所以单独画亮红框, 一眼可见。
+    # 勾了 [回溯法补缺] 时 name 已经有值, 写成 "漏检 疑似: 名字", 明确标出这是猜的。
+    if _on_or("OVERLAY_SHOW_MISSED", False):
+        for m in missed or []:
+            bar = m.get("bar")
+            if not bar:
+                continue
+            _nm = m.get("name")
+            _txt = f"漏检 疑似: {_nm}" if _nm else "漏检"
+            n_missed += _stroke(bar, _C_MISSED, _txt, below=True, text_color=_T_MISSED, width=2)
 
     _by = balls_yolo if balls_yolo is not None else balls
     if _on("OVERLAY_SHOW_BALLS_YOLO"):
@@ -487,6 +507,8 @@ def draw_frame(size, *, units=None, bars=None, balls=None, legends=None,
             header += f" · 球-色 {n_bcolor}"
         if _on("OVERLAY_SHOW_HERO"):
             header += f" · 英雄 {n_hero}"
+        if _on_or("OVERLAY_SHOW_MISSED", False):
+            header += f" · 漏检 {n_missed}"
     if header:
         pen.text((10, 8), header, fill=_rgba(_C_HEAD), font=font,
                  stroke_width=2, stroke_fill=(0, 0, 0, 255))

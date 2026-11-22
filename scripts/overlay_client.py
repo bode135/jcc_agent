@@ -126,10 +126,25 @@ ITEMS: tuple[Item, ...] = (
          1.0, 0.5, "OCR 读顶栏: 3-6 / 准备 / 剩余20s; 画在 overlay 最上面那行", group="ocr"),
     Item("game_econ", "经济信息 (等级/经验/金币/刷新)", "OVERLAY_SHOW_GAME_ECON", "game",
          1.0, 0.5, "OCR 读: Lv5 经验10/18 金币103 免费刷新10 买经验4", group="ocr"),
+    # ---- 诊断项: 血条定位遗漏 + 回溯法补缺 (用户 m05525) ----
+    # 两者共用一次 "missed" 计算 (几乎零耗时: 只比对已算好的 units / bars)。
+    Item("missed_bars", "血条遗漏项 (YOLO 没框到的格)", "OVERLAY_SHOW_MISSED", "missed",
+         0.5, 0.05, "血条判读到有单位、YOLO 却没框到 → 亮红框标出, 免得整格从结构化文本里消失"),
+    Item("backfill", "回溯法补缺 (给漏检格猜名字)", "OVERLAY_SHOW_BACKFILL", "missed",
+         0.5, 0.05, "用前几帧同格位的识别结果投票, 命中则显示「漏检 疑似: 名字」；不勾就只画红框"),
 )
 
 # 识别项顺序: 棋子/血条 先跑 (后面的棋子携带装备要拿血条框定位); prompt 最慢, 放最后
-RECOG_ORDER = ("units", "bars", "game", "shop", "equip_bar", "board_equips", "prompt")
+RECOG_ORDER = ("units", "bars", "missed", "game", "shop", "equip_bar", "board_equips", "prompt")
+
+# 回溯法补缺 (父项目 neighbor_backfill 的简化版): 看最近 N 帧里同一格位都判成了谁
+BACKFILL_FRAMES = 5      # 回溯窗口 (帧)
+BACKFILL_MIN_HITS = 2    # 同一个名字至少出现这么多次才算"疑似"
+BACKFILL_MAX_PER_CELL = 20   # 每个格位最多存多少条历史, 防长跑内存涨
+
+# 默认不勾的显示项: 两者都是"诊断"用途 —— 血条遗漏项会在画面里多出一堆红框,
+# 回溯法补缺会给名字加"疑似", 日常看画面时反而干扰, 要查问题时再勾。
+DEFAULT_OFF = frozenset({"missed_bars", "backfill"})
 
 # 结构化文本预览: 面板尺寸 (放在选项下方, 展开时向下延伸) + 生成节拍
 PROMPT_W = 640
@@ -152,6 +167,94 @@ def default_thresholds() -> dict:
         "conf": float(getattr(default_config, "YOLO_UNITS_CONF", 0.35)),
         "min_score": float(getattr(default_config, "YOLO_UNITS_MIN_SCORE", 0.45)),
     }
+
+
+# ---- 血条定位遗漏项 + 回溯法补缺 (用户 m05525) ----
+
+def _cell_key(area: str, unit: dict) -> tuple | None:
+    """把一条识别结果折成格位键: board `(area, own_row, column)` / bench `(area, slot)`。
+
+    血条法与 YOLO 法都用 `location` 描述"这条属于哪一格", 键的取法必须与
+    `recognize/yolo_units.py::_to_cells` 的同格分组口径一致, 否则漏检会大面积误报。
+    `own_row` 只在己方半场 (行 >= 5) 才有值, 敌方半场的血条折不出键 —— 那种格不参与比较。
+    """
+    loc = unit.get("location") or {}
+    if area == "board":
+        r, c = loc.get("own_row"), loc.get("column")
+        if r is None or c is None:
+            return None
+        return (area, int(r), int(c))
+    s = loc.get("slot")
+    if s is None:
+        return None
+    return (area, int(s))
+
+
+def _guess_name(hist: dict | None, key: tuple) -> str | None:
+    """回溯法: 从最近 BACKFILL_FRAMES 帧里同格位的名字投票, 不够确定就返回 None。
+
+    安全阀与父项目 `neighbor_backfill` 同思路: 分数必须一致 (`>= BACKFILL_MIN_HITS` 次)
+    且只有唯一最高票;**宁可不知道, 不可猜错** —— 猜错的名字会让下游 Agent 做错决策,
+    而"不知道"它至少会去点一下详情卡。
+    """
+    votes = (hist or {}).get(key) or []
+    if not votes:
+        return None
+    cnt: dict[str, int] = {}
+    for nm, _sc in votes[-BACKFILL_FRAMES:]:
+        if nm:
+            cnt[nm] = cnt.get(nm, 0) + 1
+    if not cnt:
+        return None
+    ranked = sorted(cnt.items(), key=lambda kv: kv[1], reverse=True)
+    top, n = ranked[0]
+    if n < BACKFILL_MIN_HITS:
+        return None
+    if len(ranked) > 1 and ranked[1][1] == n:
+        return None          # 平票 = 判定不了, 不猜
+    return top
+
+
+def compute_missed(units, bars, hist: dict | None = None, *,
+                   backfill: bool = False) -> list[dict]:
+    """算「血条定位遗漏项」: 血条判读到这一格有单位、但 YOLO 在同一格没有框。
+
+    Args:
+        units: `yolo_units.extract_units` 的 `{"board": [...], "bench": [...]}`
+        bars:  `board.extract_units` 的 `{"board": [...], "bench": [...]}`
+        hist:  回溯法历史 `{格位键: [(名字, 分数), ...]}`, 由 `Worker._remember()` 维护
+        backfill: 勾了 [回溯法补缺] 才查历史给"疑似"
+
+    Returns:
+        `[{"bar": [...], "name": str|None, "stars": int|None, "area": ..., "cell": ...}, ...]`
+
+    口径:
+      * 只在两边都能折出格位时判漏检 (血条没分配格位 = 敌方半场/配不上, 无从比较);
+      * 同一格可能有多根血条碎片 (上下沿各半), 按格位去重只留一根画红框;
+      * 顺序按 board 再 bench, 与 overlay 其它项的遍历顺序一致。
+    """
+    yolo_cells: set[tuple] = set()
+    for area in ("board", "bench"):
+        for u in (units or {}).get(area) or []:
+            k = _cell_key(area, u)
+            if k:
+                yolo_cells.add(k)
+    out: list[dict] = []
+    seen: set[tuple] = set()
+    for area in ("board", "bench"):
+        for b in (bars or {}).get(area) or []:
+            k = _cell_key(area, b)
+            if k is None or k in yolo_cells or k in seen:
+                continue
+            seen.add(k)
+            out.append({
+                "bar": list(b.get("bar") or []),
+                "name": _guess_name(hist, k) if (backfill and hist) else None,
+                "stars": b.get("stars"),
+                "area": area,
+                "cell": k,
+            })
+    return out
 
 
 # ---- 客户端参数持久化 (config/overlay_client.yaml) ----
@@ -187,7 +290,7 @@ def _yaml():
 def _code_defaults() -> dict:
     """代码里的出厂默认 (yaml 缺失/字段缺失时的兜底, 值来自 config.py 与 ITEMS)."""
     return {
-        "show": {it.key: True for it in ITEMS},
+        "show": {it.key: (it.key not in DEFAULT_OFF) for it in ITEMS},
         "intervals": {it.key: it.interval for it in ITEMS},
         "thresholds": default_thresholds(),
         "draw_overlay": True,     # 总开关: 是否往游戏窗口上贴透明层
@@ -415,9 +518,12 @@ class Worker(threading.Thread):
         self._state: dict = {
             "units": None, "bars": None, "shop": None,
             "equip_bar": None, "board_equips": None, "phase": None,
-            "game": None, "prompt": None, "prompt_ver": 0,
+            "game": None, "missed": None, "prompt": None, "prompt_ver": 0,
             "ts": {},
         }
+        # 回溯法历史: {格位键: [(名字, 分数), ...]} —— 只记 YOLO 真认出来的名字,
+        # 漏检格自己不能进历史 (否则一次误判会被后续帧反复投票放大)。
+        self._hist: dict[tuple, list[tuple[str, float]]] = {}
         # 离线预览用: 最近一帧原图 + 最近一帧渲染层
         self._layer: Image.Image | None = None
         self._frame_img: Image.Image | None = None
@@ -571,6 +677,8 @@ class Worker(threading.Thread):
                 time.sleep(max(0.05, float(iv)))
                 continue
             now = time.monotonic()
+            if recog == "units" and val:
+                self._remember(val)
             with self._lock:
                 self._state[recog] = val
                 self._state["ts"][recog] = now
@@ -579,9 +687,31 @@ class Worker(threading.Thread):
             time.sleep(max(0.005, float(iv) - (now - t0)))
 
     # ---- 分项识别 ----
+    def _remember(self, units: dict) -> None:
+        """把 YOLO 这一帧认出来的 (格位 → 名字) 记进回溯历史。
+
+        只记**有名字**的条目: 无名框 (unknown) 记进去等于给回溯法喂噪声。
+        每个格位最多留 `BACKFILL_MAX_PER_CELL` 条, 超过从头丢 (长跑不涨内存)。
+        """
+        with self._lock:
+            for area in ("board", "bench"):
+                for u in (units or {}).get(area) or []:
+                    nm = u.get("name")
+                    if not nm:
+                        continue
+                    k = _cell_key(area, u)
+                    if k is None:
+                        continue
+                    lst = self._hist.setdefault(k, [])
+                    lst.append((str(nm), float(u.get("score") or 0.0)))
+                    if len(lst) > BACKFILL_MAX_PER_CELL:
+                        del lst[: len(lst) - BACKFILL_MAX_PER_CELL]
+
     def _run(self, recog: str, img: Image.Image) -> None:
         """同步跑一项并写回 state (selftest / 手动触发用)."""
         val = self._compute(recog, img)
+        if recog == "units" and val:
+            self._remember(val)
         with self._lock:
             self._state[recog] = val
             self._state["ts"][recog] = time.monotonic()
@@ -597,6 +727,16 @@ class Worker(threading.Thread):
             # 名字靠 YOLO 给, 这里只要血条框/星数/徽记锚点。
             from recognize import board
             return board.extract_units(img, include_legend=False, match_cells=set())
+        if recog == "missed":
+            # 纯比对: 血条有、YOLO 没框到 → 漏检; 可选回溯法从前几帧投票猜名字。
+            # 几乎零耗时 (只读已算好的 units/bars), 但必须排在 units/bars 之后。
+            with self._lock:
+                units = self._state.get("units")
+                bars = self._state.get("bars")
+                hist = self._hist
+            show, _ivs, _ver = self.settings.snapshot()
+            return compute_missed(units, bars, hist,
+                                  backfill=bool(show.get("OVERLAY_SHOW_BACKFILL")))
         if recog == "game":
             # 时间信息 + 经济信息来自同一次 OCR (InfoTypes.Game 是扁平 dict)
             from recognize import extract as rex
@@ -659,6 +799,7 @@ class Worker(threading.Thread):
             equip_bar = self._state.get("equip_bar")
             board_equips = self._state.get("board_equips")
             game = self._state.get("game")
+            missed = self._state.get("missed")
         show, _ivs, _ver = self.settings.snapshot()
         # 只画用户勾的那几类: 其余显式关掉 (config 里的默认值可能是开的, 不能让它漏出来)
         draw_show = {
@@ -667,6 +808,8 @@ class Worker(threading.Thread):
             "OVERLAY_SHOW_SHOP": bool(show.get("OVERLAY_SHOW_SHOP")),
             "OVERLAY_SHOW_BOARD_EQUIPS": bool(show.get("OVERLAY_SHOW_BOARD_EQUIPS")),
             "OVERLAY_SHOW_EQUIP_BAR": bool(show.get("OVERLAY_SHOW_EQUIP_BAR")),
+            # 漏检红框: 与"血条遗漏项"勾选绑定 (回溯法只改文字, 不单独控制红框)
+            "OVERLAY_SHOW_MISSED": bool(show.get("OVERLAY_SHOW_MISSED")),
             "OVERLAY_SHOW_BLOOD_BAR": False,   # 血条只用来取星数, 不画框 (会压住棋子)
             "OVERLAY_SHOW_BALLS_YOLO": False,
             "OVERLAY_SHOW_BALLS_COLOR": False,
@@ -687,6 +830,7 @@ class Worker(threading.Thread):
             equip_bar=equip_bar or [],
             board_equips=board_equips or [],
             heroes=[],
+            missed=missed or [],
             show=draw_show,
             header=self._header(show, game),
         )
@@ -982,12 +1126,15 @@ class App(tk.Tk):
         return row + 1
 
     def _item_row(self, root, row: int, it: Item) -> None:
-        var = tk.BooleanVar(value=True)
+        # 初值一律从 settings 读 (user 段优先), 不能硬编码 True/默认间隔 ——
+        # 否则"上次关掉的项"下次启动界面又勾上, 一点应用就把它写回 user 段。
+        var = tk.BooleanVar(value=bool(self.settings.show.get(it.show_key, True)))
         self.vars[it.key] = var
         cb = ttk.Checkbutton(root, text=it.label, variable=var)
         cb.grid(row=row, column=0, sticky="w", pady=2)
         _tip(cb, it.tip)
-        iv = tk.StringVar(value=f"{it.interval:.1f}")
+        iv = tk.StringVar(
+            value=f"{float(self.settings.intervals.get(it.key, it.interval)):.2f}".rstrip("0").rstrip("."))
         self.iv_vars[it.key] = iv
         self._num_cell(root, row=row, var=iv, lo=it.min_interval, hi=None, step=0.1)
         ttk.Label(root, text=f"下限 {it.min_interval:g}s", style="Dim.TLabel",
@@ -1574,7 +1721,10 @@ def run_selftest(args) -> int:
 
     print("[1] 默认配置")
     show, ivs, _v = settings.snapshot()
-    check("7 项全部默认勾选", all(show.values()), f"{len(show)} 项")
+    check("默认勾选项 = 除诊断项外全部",
+          {it.show_key for it in ITEMS if show.get(it.show_key)} ==
+          {it.show_key for it in ITEMS if it.key not in DEFAULT_OFF},
+          f"{sum(show.values())}/{len(show)} 项 (诊断项默认关)")
     check("默认间隔", [ivs[it.key] for it in ITEMS] == [it.interval for it in ITEMS],
           str([ivs[it.key] for it in ITEMS]))
     thr0 = settings.thresholds()
@@ -1855,6 +2005,60 @@ def run_selftest(args) -> int:
           str(_pick_pos(800, 600, {"x": -99999, "y": -99999}, 1920, 1080)))
     check("没记过位置也居中", _pick_pos(800, 600, None, 1920, 1080) == (560, 220),
           str(_pick_pos(800, 600, None, 1920, 1080)))
+
+    # ---- [15] 血条遗漏项 + 回溯法补缺 (用户 m05525) ----
+    print("[15] 血条遗漏项 / 回溯法补缺")
+    _yolo = {"board": [{"name": "乐芙兰", "score": 0.98,
+                        "location": {"own_row": 1, "column": 2}}],
+             "bench": [{"name": "卡兹克", "score": 0.95,
+                        "location": {"slot": 1}}]}
+    _bars = {"board": [
+        # 同格有 YOLO → 不算漏检
+        {"bar": [100, 200, 180, 208], "location": {"own_row": 1, "column": 2}, "stars": 2},
+        # 同格没 YOLO → 漏检
+        {"bar": [300, 200, 380, 208], "location": {"own_row": 1, "column": 3}, "stars": 1},
+        # 同一格的第二根碎片 (上下沿) → 去重后只报一次
+        {"bar": [300, 210, 380, 218], "location": {"own_row": 1, "column": 3}, "stars": 1},
+        # 敌方半场 (own_row=None) → 折不出键, 不参与判定
+        {"bar": [500, 100, 580, 108], "location": {"own_row": None, "column": 4}, "stars": 1},
+    ], "bench": []}
+    m0 = compute_missed(_yolo, _bars)
+    check("漏检只报 1 格 (同格碎片去重 / 敌方半场跳过)", len(m0) == 1, str(m0))
+    check("漏检格位与星级", m0 and m0[0]["cell"] == ("board", 1, 3)
+          and m0[0]["stars"] == 1, str(m0))
+    check("不勾回溯时不给名字", m0 and m0[0]["name"] is None, str(m0))
+    _hist = {("board", 1, 3): [("芸阿娜", 0.9), ("芸阿娜", 0.88), ("沃里克", 0.7)]}
+    m1 = compute_missed(_yolo, _bars, _hist, backfill=True)
+    check("回溯法投出 2 票的名字", m1 and m1[0]["name"] == "芸阿娜", str(m1))
+    check("回溯票数不够就不猜",
+          compute_missed(_yolo, _bars, {("board", 1, 3): [("芸阿娜", 0.9)]},
+                         backfill=True)[0]["name"] is None)
+    check("回溯平票不猜",
+          compute_missed(_yolo, _bars,
+                         {("board", 1, 3): [("芸阿娜", 0.9), ("沃里克", 0.9)]},
+                         backfill=True)[0]["name"] is None)
+    # 默认值要在干净 prefs 下测 (前面几段把 9 项全开过并写进了 user 段)
+    _bak2 = _pref.read_bytes() if _pref.is_file() else None
+    _pref.unlink(missing_ok=True)
+    _ds = Settings()
+    check("诊断项默认不勾 (干净 prefs)",
+          not _ds.show.get("OVERLAY_SHOW_MISSED")
+          and not _ds.show.get("OVERLAY_SHOW_BACKFILL"),
+          str({k: v for k, v in _ds.show.items() if "MISS" in k or "BACKFILL" in k}))
+    if _bak2 is not None:
+        _pref.write_bytes(_bak2)
+    # 画到图上: 红框应该真的出现 (取框线像素)
+    from overlay import debug_overlay as _dov
+    _layer = _dov.draw_frame((640, 360), units=_yolo, bars=_bars, missed=m1,
+                             show={"OVERLAY_SHOW_MISSED": True,
+                                   "OVERLAY_SHOW_UNITS": False,
+                                   "OVERLAY_SHOW_BENCH_UNITS": False})
+    _px = _layer.convert("RGB").getpixel((300, 200))
+    check("漏检红框画出来了", max(_px) > 200 and _px[0] - _px[2] > 60, str(_px))
+    _layer2 = _dov.draw_frame((640, 360), units=_yolo, bars=_bars, missed=m1,
+                              show={"OVERLAY_SHOW_MISSED": False})
+    check("不勾遗漏项时没有红框",
+          _layer2.convert("RGB").getpixel((300, 200))[:3] != _px, str(_px))
 
     app.destroy()
     print(f"[{'OK' if fails == 0 else 'X'}] 自检{'通过' if fails == 0 else f'失败 {fails} 项'}")
