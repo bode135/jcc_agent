@@ -1,0 +1,19 @@
+{
+  "鬼索的狂暴之刃": {"tier": "必备", "functional": null},
+  "红霸符": {"tier": "功能", "functional": "重伤"},
+  "日炎斗篷": {"tier": "功能", "functional": "重伤"},
+  "最后的轻语": {"tier": "功能", "functional": "破防"},
+  "薄暮法袍": {"tier": "功能", "functional": "破防"},
+  "死亡之刃": {"tier": "优先", "functional": null},
+  "无尽之刃": {"tier": "优先", "functional": null},
+  "海妖之怒": {"tier": "优先", "functional": null},
+  "朔极之矛": {"tier": "优先", "functional": null},
+  "蓝霸符": {"tier": "优先", "functional": null},
+  "石像鬼石板甲": {"tier": "优先", "functional": null},
+  "振奋盔甲": {"tier": "优先", "functional": null},
+  "狂徒铠甲": {"tier": "优先", "functional": null},
+  "水银": {"tier": "一般", "functional": null},
+  "正义之手": {"tier": "优先", "functional": null},
+  "海克斯科技枪刃": {"tier": "一般", "functional": null},
+  "适应性头盔": {"tier": "优先", "functional": null}
+}

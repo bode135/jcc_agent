@@ -39,3 +39,5 @@ workspace/scrape_info/*/*.pkl
 
 # 本机环境激活脚本（硬编码本机 conda 路径, 不入库）
 activate.bat
+# 模拟器跑出来的产物
+workspace/sim_runs/

@@ -62,6 +62,13 @@ REQUIRED_FILES = [
     "scripts/extract_img_info.py",
     "scripts/overlay_info.py",
     "scripts/overlay_client.py",
+    "scripts/sim_run.py",
+    "sim/world.py",
+    "sim/policy_rules.py",
+    "sim/state_to_info.py",
+    "sim/invariants.py",
+    "sim/wanted/wanted_units.json",
+    "docs/模拟器说明.md",
     "control/fallback.py",
     "extract_info/extractor.py",
     "overlay/debug_overlay.py",
@@ -177,6 +184,9 @@ MODULES = [
     "extract_info", "extract_info.extractor",
     "overlay.debug_overlay", "overlay.live_draw",
     "scripts.overlay_client",
+    "scripts.sim_run",
+    "sim.world", "sim.compat", "sim.state_to_info", "sim.invariants", "sim.episode",
+    "sim.policy_rules", "sim.score", "sim.scenarios", "sim.recipes",
 ]
 
 

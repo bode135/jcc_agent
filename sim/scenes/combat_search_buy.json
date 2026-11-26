@@ -1,0 +1,755 @@
+{
+  "name": "combat_search_buy",
+  "title": "combat 期: search_buy / click_ball / equip_to 到场上允许, place 到场上被阶段权限拒",
+  "source": "手工构造（口径同 scripts/mem_bench/scenes.make_state）",
+  "tests": [
+    "action_execute",
+    "phase_gate"
+  ],
+  "phase": "combat",
+  "round_budget": 1,
+  "deployed": 7,
+  "_note": "state.phase='战斗环节' -> 映射 combat; 场上 7 颗(level 7)。注意: place 的拦截由 executor 的 phase_block_reason 完成(不是虚拟世界拦); search_buy/click_ball 在 combat 期允许执行(只动商店/球, 不动场上); equip_to 到场上自 2026-11-14 起允许(开关 COMBAT_EQUIP_TO_BOARD, 执行前由 runner 判目标棋子实时位置 0.5s 稳定)。round_time=30 远大于尾部冻结, 排除尾部冻结干扰。",
+  "shop": [
+    "约里克",
+    "凯特琳",
+    "伊莉丝",
+    "卡兹克",
+    null
+  ],
+  "state": {
+    "stage": "4-1",
+    "round_time": 30,
+    "phase": "战斗环节",
+    "turn_count_raw": 0,
+    "gold": 30,
+    "level": 7,
+    "my_player_id": 1,
+    "current_board_player": 1,
+    "current_board_player_name": "我",
+    "is_game_end": false,
+    "is_look_on": false,
+    "player_list": [
+      {
+        "playerId": 1,
+        "name": "我",
+        "hp": 60,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1001,
+        "seatID": 1,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 1,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 7,
+        "exp": 20,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": true,
+        "isCurrentView": true
+      },
+      {
+        "playerId": 2,
+        "name": "对手1",
+        "hp": 82,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1002,
+        "seatID": 2,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 2,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 6,
+        "exp": 0,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": false,
+        "isCurrentView": true
+      },
+      {
+        "playerId": 3,
+        "name": "对手2",
+        "hp": 74,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1003,
+        "seatID": 3,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 3,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 6,
+        "exp": 0,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": false,
+        "isCurrentView": true
+      },
+      {
+        "playerId": 4,
+        "name": "对手3",
+        "hp": 66,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1004,
+        "seatID": 4,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 4,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 6,
+        "exp": 0,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": false,
+        "isCurrentView": true
+      },
+      {
+        "playerId": 5,
+        "name": "对手4",
+        "hp": 58,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1005,
+        "seatID": 5,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 5,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 6,
+        "exp": 0,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": false,
+        "isCurrentView": true
+      },
+      {
+        "playerId": 6,
+        "name": "对手5",
+        "hp": 45,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1006,
+        "seatID": 6,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 6,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 6,
+        "exp": 0,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": false,
+        "isCurrentView": true
+      },
+      {
+        "playerId": 7,
+        "name": "对手6",
+        "hp": 33,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1007,
+        "seatID": 7,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 7,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 6,
+        "exp": 0,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": false,
+        "isCurrentView": true
+      },
+      {
+        "playerId": 8,
+        "name": "对手7",
+        "hp": 21,
+        "hpMax": 100,
+        "isDead": false,
+        "gold": 0,
+        "uin": 1008,
+        "seatID": 8,
+        "lookOn": false,
+        "canSwitch": true,
+        "pliIndex": 8,
+        "bObserver": false,
+        "observedUin": 0,
+        "level": 6,
+        "exp": 0,
+        "turnCount": 0,
+        "turnTime": 0,
+        "turnStage": null,
+        "turnPhase": null,
+        "enemyPlayerId": null,
+        "equip": [],
+        "pmAddr": null,
+        "turn": {},
+        "isSelf": false,
+        "isCurrentView": true
+      }
+    ],
+    "units": {
+      "board": [
+        {
+          "playerId": 1,
+          "name": "峡谷迅捷蟹",
+          "star": 2,
+          "tabId": 20000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 2,
+          "half": "self",
+          "half_row": 1,
+          "column": 3,
+          "cell": "r1c3",
+          "center": [
+            852,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "瑟庄妮",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 3,
+          "half": "self",
+          "half_row": 1,
+          "column": 4,
+          "cell": "r1c4",
+          "center": [
+            960,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "洛",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 1,
+          "half": "self",
+          "half_row": 1,
+          "column": 2,
+          "cell": "r1c2",
+          "center": [
+            744,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "蔚",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 4,
+          "half": "self",
+          "half_row": 1,
+          "column": 5,
+          "cell": "r1c5",
+          "center": [
+            1068,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "凯特琳",
+          "star": 2,
+          "tabId": 20000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 0,
+          "col": 6,
+          "half": "self",
+          "half_row": 4,
+          "column": 7,
+          "cell": "r4c7",
+          "center": [
+            1374,
+            663
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "绯红树怪",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 0,
+          "col": 0,
+          "half": "self",
+          "half_row": 4,
+          "column": 1,
+          "cell": "r4c1",
+          "center": [
+            654,
+            663
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "约里克",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 0,
+          "half": "self",
+          "half_row": 1,
+          "column": 1,
+          "cell": "r1c1",
+          "center": [
+            636,
+            435
+          ]
+        }
+      ],
+      "bench": [
+        {
+          "playerId": 1,
+          "name": "凯特琳",
+          "star": 2,
+          "tabId": 20000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "col": 0,
+          "slot": 1,
+          "center": [
+            510,
+            754
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "慎",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "col": 1,
+          "slot": 2,
+          "center": [
+            622,
+            754
+          ]
+        }
+      ],
+      "board_current": [
+        {
+          "playerId": 1,
+          "name": "峡谷迅捷蟹",
+          "star": 2,
+          "tabId": 20000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 2,
+          "half": "self",
+          "half_row": 1,
+          "column": 3,
+          "cell": "r1c3",
+          "center": [
+            852,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "瑟庄妮",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 3,
+          "half": "self",
+          "half_row": 1,
+          "column": 4,
+          "cell": "r1c4",
+          "center": [
+            960,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "洛",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 1,
+          "half": "self",
+          "half_row": 1,
+          "column": 2,
+          "cell": "r1c2",
+          "center": [
+            744,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "蔚",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 4,
+          "half": "self",
+          "half_row": 1,
+          "column": 5,
+          "cell": "r1c5",
+          "center": [
+            1068,
+            435
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "凯特琳",
+          "star": 2,
+          "tabId": 20000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 0,
+          "col": 6,
+          "half": "self",
+          "half_row": 4,
+          "column": 7,
+          "cell": "r4c7",
+          "center": [
+            1374,
+            663
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "绯红树怪",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 0,
+          "col": 0,
+          "half": "self",
+          "half_row": 4,
+          "column": 1,
+          "cell": "r4c1",
+          "center": [
+            654,
+            663
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "约里克",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "row": 3,
+          "col": 0,
+          "half": "self",
+          "half_row": 1,
+          "column": 1,
+          "cell": "r1c1",
+          "center": [
+            636,
+            435
+          ]
+        }
+      ],
+      "bench_current": [
+        {
+          "playerId": 1,
+          "name": "凯特琳",
+          "star": 2,
+          "tabId": 20000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "col": 0,
+          "slot": 1,
+          "center": [
+            510,
+            754
+          ]
+        },
+        {
+          "playerId": 1,
+          "name": "慎",
+          "star": 1,
+          "tabId": 10000,
+          "heroId": 0,
+          "level": 1,
+          "hp": 900,
+          "hpMax": 900,
+          "isFighting": false,
+          "addr": 0,
+          "equipment": [],
+          "col": 1,
+          "slot": 2,
+          "center": [
+            622,
+            754
+          ]
+        }
+      ]
+    },
+    "raw_klass": {}
+  },
+  "info_extra": {
+    "shop": [
+      {
+        "name": "约里克",
+        "price": 1,
+        "type": "unit",
+        "attack_range": 1,
+        "races": [
+          "灵魂莲华"
+        ],
+        "jobs": [
+          "主宰",
+          "召唤师"
+        ],
+        "db_price": 1,
+        "role": "物理坦克",
+        "effect": null
+      },
+      {
+        "name": "凯特琳",
+        "price": 2,
+        "type": "unit",
+        "attack_range": 4,
+        "races": [
+          "魔女"
+        ],
+        "jobs": [
+          "猎人"
+        ],
+        "db_price": 2,
+        "role": "物理专家",
+        "effect": null
+      },
+      {
+        "name": "伊莉丝",
+        "price": 2,
+        "type": "unit",
+        "attack_range": 1,
+        "races": [
+          "魔女"
+        ],
+        "jobs": [
+          "重装战士"
+        ],
+        "db_price": 2,
+        "role": "魔法坦克",
+        "effect": null
+      },
+      {
+        "name": "卡兹克",
+        "price": 3,
+        "type": "unit",
+        "attack_range": 1,
+        "races": [
+          "宿敌"
+        ],
+        "jobs": [],
+        "db_price": 3,
+        "role": "魔法刺客",
+        "effect": null
+      }
+    ]
+  },
+  "expect": {
+    "actions_include": [
+      {
+        "op": "search_buy"
+      },
+      {
+        "op": "click_ball"
+      }
+    ],
+    "phase_blocked": [
+      "place"
+    ],
+    "world_must_accept": false,
+    "note": "search_buy / click_ball / equip_to(到场上) 应在 combat 期通过 executor 阶段门; place 应被 phase_block_reason 拒绝(由 executor 拦, 非虚拟世界)。"
+  },
+  "checks": [
+    {
+      "kind": "action_ok",
+      "op": "search_buy",
+      "name": "search_buy 在 combat 期被允许执行"
+    },
+    {
+      "kind": "action_ok",
+      "op": "click_ball",
+      "name": "click_ball 在 combat 期被允许执行"
+    },
+    {
+      "kind": "search_buy_status",
+      "name": "search_buy 返回允许状态 (未被阶段门拒)",
+      "after": "search_buy"
+    }
+  ]
+}
