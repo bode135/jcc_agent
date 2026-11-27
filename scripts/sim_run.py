@@ -34,7 +34,7 @@ import traceback
 from pathlib import Path
 
 from config.config import default_config
-from sim import episode, policy_rules, scenarios, score
+from sim import episode, policy_rules, policy_v1, scenarios, score
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
@@ -55,9 +55,9 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--all", action="store_true", help="跑全部场景")
     ap.add_argument("--list", action="store_true", help="只列场景名")
     ap.add_argument("--rounds", type=int, default=8, help="每个场景跑几回合（默认 8）")
-    ap.add_argument("--policy", choices=("rules", "mock"), default=None,
-                    help="rules=规则策略并评分; mock=场景剧本, 只验证动作链路。"
-                         "缺省: --all 时 mock, --scene 时 rules")
+    ap.add_argument("--policy", choices=("rules", "v1", "mock"), default=None,
+                    help="rules=V0.0.0 规则策略并评分; v1=V0.1.0 (keep_gold 六档+升级节奏+两级卖牌); "
+                         "mock=场景剧本, 只验证动作链路。缺省: --all 时 mock, --scene 时 rules")
     ap.add_argument("--out", default=None, help="产物目录（默认 workspace/sim_runs）")
     ap.add_argument("--json", action="store_true", help="stdout 只输出一行 JSON")
     ap.add_argument("--quiet", action="store_true", help="不打印每回合进度")
@@ -69,6 +69,10 @@ def _decider(policy: str):
         def _mock(state, info, game, round_no):
             return scenarios.mock_actions(game.name)
         return _mock
+    if policy == "v1":
+        def _v1(state, info, game, round_no):
+            return policy_v1.decide(info)
+        return _v1
     def _rules(state, info, game, round_no):
         return policy_rules.decide(info)
     return _rules

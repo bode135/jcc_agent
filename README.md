@@ -256,18 +256,24 @@ ph      = phase.detect(img)                    # 阶段
 python -X utf8 -u -m scripts.sim_run --list                     # 有哪些场景
 python -X utf8 -u -m scripts.sim_run --all                      # 9 个场景验动作链路（每个 1 回合）
 python -X utf8 -u -m scripts.sim_run --scene buy_wanted --rounds 14   # 规则策略跑 14 回合并评分
+python -X utf8 -u -m scripts.sim_run --scene buy_wanted --rounds 14 --policy v1   # V0.1.0 策略
 ```
 
 关键设计：**策略只吃 `info` dict**。模拟器把状态转成与真机 `snapshot()` 同构的 `info`，
 所以这里跑通的 `sim/policy_rules.py::decide(info)` 可以原样拿到实机，只换 `info` 的来源。
 
 - `--all` 默认 `--policy mock`：用场景自带剧本动作，验收「合成羊刀 / 给装 / 换人 / 卖牌 / 大搜 / 捡球」能不能通。
-- `--scene` 默认 `--policy rules`：跑多回合的规则策略，输出评分。
+- `--scene` 默认 `--policy rules`：**V0.0.0** 规则策略，跑多回合并评分。
+- `--policy v1`：**V0.1.0**，照父项目 `economy_agent_prompt.md` 的口径重写 —— keep 线六档表、
+  升级节奏 `2-1拉4 / 2-5拉5 / 3-2拉6`、未双三星绝不升级、卖牌两级（护卡 + 排序）。
+  `buy_wanted 14 回合`：V0.0.0 77.1 分 → V0.1.0 **89.4 分**，两者都 0 违规。
 
 **每回合**动作执行完都会跑 11 条不变量（备席死锁、场上重复、非体系牌、空转、空刷、人口闲置、
 金币闲置、主C 三星、三星后升级、核心装材料保护），任一条不过就记违规并列出来。
 
 评分 0~100 = 经济 30 + 阵型 35 + 存活 20 + 未违规 15。同场景同回合数下横向比才有意义。
+
+策略本身的回归用例在 [tests/sim/](tests/sim/)（三合一升星、战斗阶段合成、V0.1.0 的 keep 六档 / 升级节奏 / 卖牌 / 羊刀材料）。
 
 细节（动作清单、11 条不变量的判据、已知简化、怎么加场景）见 [docs/模拟器说明.md](docs/模拟器说明.md)。
 

@@ -65,12 +65,15 @@ REQUIRED_FILES = [
     "scripts/sim_run.py",
     "sim/world.py",
     "sim/policy_rules.py",
+    "sim/policy_v1.py",
+    "sim/keep_gold.py",
     "sim/state_to_info.py",
     "sim/invariants.py",
     "sim/wanted/wanted_units.json",
     "docs/模拟器说明.md",
     "tests/sim/test_star_up.py",
     "tests/sim/test_star_phase.py",
+    "tests/sim/test_policy_v1.py",
     "control/fallback.py",
     "extract_info/extractor.py",
     "overlay/debug_overlay.py",
@@ -188,7 +191,8 @@ MODULES = [
     "scripts.overlay_client",
     "scripts.sim_run",
     "sim.world", "sim.compat", "sim.state_to_info", "sim.invariants", "sim.episode",
-    "sim.policy_rules", "sim.score", "sim.scenarios", "sim.recipes",
+    "sim.policy_rules", "sim.policy_v1", "sim.keep_gold", "sim.score",
+    "sim.scenarios", "sim.recipes",
 ]
 
 
@@ -209,6 +213,7 @@ def check_imports() -> None:
 SELFTESTS = [
     ("tests.sim.test_star_up", ["-m"]),
     ("tests.sim.test_star_phase", ["-m"]),
+    ("tests.sim.test_policy_v1", ["-m"]),
     ("tools.selftest_recognize", ["-m"]),
     ("tools.selftest_extract", []),
     ("tools.selftest_overlay", []),

@@ -240,6 +240,10 @@ def inv_population_used(ctx: dict) -> tuple[bool, str]:
 
     连续 2 回合才算违规：同一回合"先买后上"在批量动作里做不到（买进来的牌
     当回合还没进 info），下一回合补上就是正常节奏。
+
+    场上已有的同名不算「能上」：I2 禁止同名重复上阵，追三星时备席堆着同名卡
+    是正常状态，把它算成"闲着没上"会和 I2 互相打架（实测 equip_combine_to_caitlyn
+    场景就是这么误报的）。
     """
     st = ctx["state"]
     level = int(st.get("level") or 1)
@@ -248,8 +252,10 @@ def inv_population_used(ctx: dict) -> tuple[bool, str]:
         ctx["streak"]["pop_idle"] = 0
         return True, f"人口 {deployed}/{level} 已满"
     sys_names = system_names()
+    on_board = {unit_name(u) for u in board_units(st)}
     idle = [unit_name(u) for u in bench_units(st)
-            if unit_name(u) in sys_names or unit_name(u) in WORKHORSE_ALLOW]
+            if (unit_name(u) in sys_names or unit_name(u) in WORKHORSE_ALLOW)
+            and unit_name(u) not in on_board]
     if not idle:
         ctx["streak"]["pop_idle"] = 0
         return True, f"人口 {deployed}/{level} 未满, 但备席没有能上的体系牌"

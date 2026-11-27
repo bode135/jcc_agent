@@ -115,9 +115,14 @@ def state_to_info(state: dict, extra: dict | None = None) -> dict:
                      "races": [], "jobs": [], "role": "", "range": None})
 
     # ---- players ----
+    # 带 isSelf 标记: 策略需要知道"哪一行是我"才能拿到自己的血量
+    # (真机侧如果识别不出 isSelf, 策略会退回 game.hp, 见 policy_v1._my_hp)
     players = []
+    pid = state.get("current_board_player") or state.get("my_player_id") or 1
     for p in state.get("player_list") or []:
-        players.append({"id": p.get("playerId"), "hp": p.get("hp")})
+        players.append({"id": p.get("playerId"),
+                        "hp": p.get("hp"),
+                        "isSelf": bool(p.get("isSelf") or p.get("playerId") == pid)})
 
     # ---- board / bench ----
     units = state.get("units") or {}
