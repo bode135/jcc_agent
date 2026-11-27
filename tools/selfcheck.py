@@ -69,6 +69,8 @@ REQUIRED_FILES = [
     "sim/invariants.py",
     "sim/wanted/wanted_units.json",
     "docs/模拟器说明.md",
+    "tests/sim/test_star_up.py",
+    "tests/sim/test_star_phase.py",
     "control/fallback.py",
     "extract_info/extractor.py",
     "overlay/debug_overlay.py",
@@ -205,6 +207,8 @@ def check_imports() -> None:
 
 # ---------------------------------------------------------------- [4] 功能自测
 SELFTESTS = [
+    ("tests.sim.test_star_up", ["-m"]),
+    ("tests.sim.test_star_phase", ["-m"]),
     ("tools.selftest_recognize", ["-m"]),
     ("tools.selftest_extract", []),
     ("tools.selftest_overlay", []),
@@ -230,7 +234,7 @@ def run_selftests() -> None:
 # ---------------------------------------------------------------- main
 def main() -> int:
     parser = argparse.ArgumentParser(description="工程一键自检 (完整性/干净度/可导入/功能自测)")
-    parser.add_argument("--full", action="store_true", help="追加跑四个功能自测 (约 100s)")
+    parser.add_argument("--full", action="store_true", help="追加跑全部功能自测 (约 100s)")
     args = parser.parse_args()
 
     print("== [1] 完整性 ==")

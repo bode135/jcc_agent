@@ -23,8 +23,9 @@
 - `gold` / `level` / `stage` / `phase` / `round_time` / `current_board_player`。
 
 ## 已知简化（契约未覆盖，明确标注，不静默假设）
-1. **不做三合一自动升星**：连买 3 张同名同星不会自动合成 2 星。只影响"买牌后备席占格数"，
-   与用户点名的三个测试点无关。
+1. **做三合一自动升星**：同名同星凑够 3 个立刻合成上一星，场上那只优先升星。
+   **准备阶段**场上 + 备席一起算；**战斗阶段**场上棋子锁定、只有备席内部的能合。
+   2026-11-27 补上 —— 真实游戏就是这个行为，不补则追三永不成立。
 2. **卖价**按张数折算 `price * 3**(star-1)`（契约未规定卖价，取 TFT 常规口径）。
 3. **刷新出的商店**由确定性伪随机生成（种子见 `_roll_shop`），只为让 buy/search_buy 有牌
    可买；真实概率表未复刻（契约未要求）。
@@ -578,6 +579,84 @@ class VirtualGame:
                 return slot
         return None
 
+    # ------------------------------------------------------------ 三合一升星
+    def _in_combat(self) -> bool:
+        """当前是不是战斗阶段（`state["phase"]` 里带"战斗"或 combat）。"""
+        ph = str(self.state.get("phase") or "")
+        return "战斗" in ph or "combat" in ph.lower()
+
+    def _all_units(self, *, include_board: bool = True) -> list[tuple[str, object, dict]]:
+        """场上 + 备席的所有棋子：`[(kind, key, unit)]`，kind 是 "bench"/"board"。
+
+        `include_board=False` 时只返回备席 —— 战斗阶段场上棋子锁定，不参与三合一。
+        """
+        out: list[tuple[str, object, dict]] = []
+        for slot, u in list(self._bench.items()):
+            if u and u.get("name"):
+                out.append(("bench", slot, u))
+        if include_board:
+            for key, u in list(self._board.items()):
+                if u and u.get("name"):
+                    out.append(("board", key, u))
+        return out
+
+    def _drop_unit(self, unit: dict) -> None:
+        """按对象身份删掉一个棋子（升星时吃掉另外两个）。
+
+        **必须改 list**：`self._bench` / `self._board` 是每次访问现建的 property dict，
+        `pop()` 改的是临时对象，棋盘/备席一个都不会少（2026-11-27 踩过）。
+        """
+        for lst in (self._bench_list(), self._board_list()):
+            lst[:] = [u for u in lst if u is not unit]
+
+    def _try_star_up(self, name: str | None = None) -> list[str]:
+        """三合一升星，返回提示文案列表。
+
+        真实游戏规则：同名同星持有数达到 3 立刻合成；**场上 + 备席一起算**，
+        场上那只优先升星。合成后若上一星级又凑够 3 个继续向上合，3 星封顶。
+        """
+        notes: list[str] = []
+        # 注意: 这里不能叫 on_board —— 下面统计"场上命中"的列表会用同名变量把它覆盖成 list，
+        # 空 list 是 falsy，第二轮就会变成"只扫备席"（2026-11-27 踩过：一星合出两星后
+        # 不再继续合三星，就是因为场上那只被自己判成了"不含场上"）。
+        with_board = not self._in_combat()    # 战斗阶段场上棋子锁定
+        for _ in range(12):            # 最多 3 层，12 轮足够
+            merged = False
+            for star in (1, 2):
+                groups: dict[str, list[tuple[str, object, dict]]] = {}
+                for kind, key, u in self._all_units(include_board=with_board):
+                    if int(u.get("star") or 1) != star:
+                        continue
+                    nm = str(u.get("name") or "")
+                    if not nm:
+                        continue
+                    if name and nm != name:
+                        continue
+                    groups.setdefault(nm, []).append((kind, key, u))
+                hit = None
+                for nm, lst in groups.items():
+                    if len(lst) >= 3:
+                        hit = (nm, lst)
+                        break
+                if not hit:
+                    continue
+                nm, lst = hit
+                board_hits = sorted([t for t in lst if t[0] == "board"], key=lambda t: t[1])
+                bench_hits = sorted([t for t in lst if t[0] == "bench"], key=lambda t: t[1])
+                ordered = board_hits + bench_hits
+                keep = ordered[0]
+                for _kind, _key, u in ordered[1:3]:
+                    self._drop_unit(u)
+                ku = keep[2]
+                ku["star"] = star + 1
+                ku["tabId"] = (star + 1) * 10000
+                notes.append(f"{nm} {star}星x3 -> {star + 1}星")
+                merged = True
+                break
+            if not merged:
+                break
+        return notes
+
     def _op_buy(self, *, slot: int | None = None, all: bool = False, **kw) -> dict:
         slots = list(range(1, SHOP_SLOTS + 1)) if all else [int(slot)]
         bought: list[str] = []
@@ -611,9 +690,12 @@ class VirtualGame:
         if not bought:
             detail = first_reject or "没有可买的目标"
             raise VirtualReject(detail, detail)
+        star_notes = self._try_star_up()
         self._sync_state()
         rest = f" (首个失败: {first_reject})" if first_reject else ""
-        return {"ok": True, "detail": f"买入 {', '.join(bought)}{rest}", "reject": None}
+        extra = ("; " + "; ".join(star_notes)) if star_notes else ""
+        return {"ok": True, "detail": f"买入 {', '.join(bought)}{extra}{rest}",
+                "reject": None, "star_up": star_notes}
 
     def _op_sell(self, *, bench: int | None = None, row: int | None = None,
                  col: int | None = None, **kw) -> dict:
